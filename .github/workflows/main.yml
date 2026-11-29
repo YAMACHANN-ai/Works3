@@ -9,7 +9,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Find and extract ZIP
         shell: bash
@@ -27,23 +27,11 @@ jobs:
 
           rm -rf extracted_project
           mkdir extracted_project
-
           unzip -q "$ZIP_FILE" -d extracted_project
 
-          if [ ! -f extracted_project/settings.gradle ]; then
-            echo "settings.gradle NOT FOUND"
-            exit 1
-          fi
-
-          if [ ! -f extracted_project/build.gradle ]; then
-            echo "build.gradle NOT FOUND"
-            exit 1
-          fi
-
-          if [ ! -f extracted_project/app/build.gradle ]; then
-            echo "app/build.gradle NOT FOUND"
-            exit 1
-          fi
+          test -f extracted_project/settings.gradle
+          test -f extracted_project/build.gradle
+          test -f extracted_project/app/build.gradle
 
           echo "PROJECT_DIR=extracted_project" >> "$GITHUB_ENV"
 
@@ -51,7 +39,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
 
           test -f app/src/main/assets/www/index.html
@@ -60,7 +47,6 @@ jobs:
           test -f app/src/main/assets/www/products.json
 
           PRODUCT_COUNT=$(python3 -c "import json; print(len(json.load(open('app/src/main/assets/www/products.json', encoding='utf-8'))))")
-
           IMAGE_COUNT=$(find app/src/main/assets/www/images -type f -name "*.webp" | wc -l)
 
           echo "Products: $PRODUCT_COUNT"
@@ -70,22 +56,25 @@ jobs:
           test "$IMAGE_COUNT" -ge 762
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
       - name: Install Android SDK 35
         shell: bash
         run: |
+          set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
 
@@ -93,27 +82,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
-
-          gradle \
-            --no-daemon \
-            --stacktrace \
-            :app:assembleDebug
+          gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Copy APK
         shell: bash
         run: |
           set -euo pipefail
-
-          cp \
-            "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" \
-            "./TanakaWorks-CompleteCatalog.apk"
-
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" "./TanakaWorks-CompleteCatalog.apk"
           ls -lh TanakaWorks-CompleteCatalog.apk
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TanakaWorks-CompleteCatalog-APK
           path: TanakaWorks-CompleteCatalog.apk
